@@ -1,11 +1,11 @@
 # Image-Editing-Inference-Agent
-Multimodal inference agent for natural-language image editing
+## Multimodal inference agent for natural-language image editing
 
 A multimodal inference system designed to interpret ambiguous natural-language image-editing requests by predicting both the intended editing action and corresponding visual target.
 
 This project investigates joint action–target inference using a Bayesian network to model probabilistic dependencies between linguistic cues, visual information, editing actions, and candidate targets within an image.
 
-Tech Stack
+## Tech Stack
 
 Python: Primary programming language for developing the inference pipeline, implementing probabilistic algorithms, processing datasets, and evaluating model performance.
 
