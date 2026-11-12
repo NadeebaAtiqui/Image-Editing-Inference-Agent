@@ -1,22 +1,26 @@
+
 # Image-Editing-Inference-Agent
-## Multimodal inference agent for natural-language image editing
 
-A multimodal inference system designed to interpret ambiguous natural-language image-editing requests by predicting both the intended editing action and corresponding visual target.
+## Multimodal Inference Agent for Natural-Language Image Editing
 
-This project investigates joint action–target inference using a Bayesian network to model probabilistic dependencies between linguistic cues, visual information, editing actions, and candidate targets within an image.
+A multimodal inference agent that interprets ambiguous natural-language image-editing requests by identifying the intended editing action and corresponding visual target within an image.
+
+The agent combines vision-language understanding with probabilistic reasoning to translate user instructions into executable image-editing commands. LLaVA processes images and natural-language requests to extract linguistic cues, visual attributes, object references, and spatial relationships. A Bayesian network models conditional dependencies between these features, editing actions, and candidate visual targets, while a custom variable elimination algorithm computes the most probable action–target combination.
+
+Visual Genome provides annotated images, object labels, attributes, spatial relationships, and bounding boxes for developing and testing the inference pipeline. During runtime, LLaVA analyzes user-provided photographs without requiring pre-existing annotations, while a visual grounding component identifies the precise regions associated with candidate targets. The inferred editing action and localized target are passed to Adobe Photoshop through UXP for execution.
 
 ## Tech Stack
 
-- Python: Primary programming language for developing the inference pipeline, implementing probabilistic algorithms, processing datasets, and evaluating model performance.
+- **Python:** Primary programming language for developing the agent's inference pipeline, implementing probabilistic algorithms, processing image annotations, and integrating system components.
 
-- Bayesian Networks: Model conditional dependencies between editing actions, visual targets, linguistic cues, and visual attributes to support joint probabilistic inference.
+- **Bayesian Networks:** Model conditional dependencies between editing actions, visual targets, linguistic cues, and visual attributes to support joint action–target inference.
 
-- Variable Elimination: Custom implementation of exact inference using factor multiplication, marginalization, evidence conditioning, and normalization to compute posterior probabilities over action–target combinations.
+- **Variable Elimination:** Custom implementation of exact probabilistic inference using factor multiplication, marginalization, evidence conditioning, and normalization to compute posterior probabilities over action–target combinations.
 
-- Visual Genome: Provides object annotations, attributes, relationships, and bounding boxes for visual grounding, supplemented with labeled explicit and implicit image-editing instructions.
+- **Visual Genome:** Annotated image dataset used for development and testing, providing ground-truth object labels, attributes, spatial relationships, and bounding boxes to validate visual grounding and inference accuracy.
 
-- Hugging Face: Provides pretrained language models for extracting linguistic cues and contextual information from natural-language editing requests.
+- **LLaVA:** Pretrained vision-language model that processes images and natural-language editing requests to extract linguistic cues, identify relevant objects, interpret visual attributes, and understand spatial relationships.
 
-- LLaVA: Vision-language model for interpreting image content, identifying relevant visual attributes, and extracting contextual evidence about candidate editing targets.
+- **Visual Grounding:** Identifies and localizes candidate editing targets using bounding boxes or segmentation masks, mapping visual references to precise image regions.
 
-- Adobe Photoshop UXP: Plugin framework for integrating the inference system with Photoshop and translating predicted editing actions and visual targets into executable image-editing operations.
+- **Adobe Photoshop UXP:** Plugin framework that integrates the inference agent with Photoshop, translating predicted editing actions and localized visual targets into executable image-editing operations.
