@@ -28,9 +28,9 @@ Visual Genome provides annotated images, object labels, attributes, spatial rela
 
 ## Dataset Setup
 
-This project uses the [Visual Genome dataset](https://visualgenome.org/) for image annotations and inference testing. Dataset files are not included in this repository.
+This project uses the [Visual Genome dataset](https://homes.cs.washington.edu/~ranjay/visualgenome/api.html) for image annotations and inference testing. Dataset files are not included in this repository.
 
-1. Download the images and corresponding annotations from [Visual Genome](https://visualgenome.org/api/v0).
+1. Download the images and corresponding annotations from [Visual Genome]([https://visualgenome.org/api/v0](https://homes.cs.washington.edu/~ranjay/visualgenome/api.html)).
 2. Create the following directories:
 
    ```
