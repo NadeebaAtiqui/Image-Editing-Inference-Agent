@@ -25,12 +25,11 @@ Visual Genome provides annotated images, object labels, attributes, spatial rela
 
 - **Adobe Photoshop UXP:** Plugin framework that integrates the inference agent with Photoshop, translating predicted editing actions and localized visual targets into executable image-editing operations.
 
-
 ## Dataset Setup
 
 This project uses the [Visual Genome dataset](https://homes.cs.washington.edu/~ranjay/visualgenome/api.html) for image annotations and inference testing. Dataset files are not included in this repository.
 
-1. Download the images and corresponding annotations from [Visual Genome]([https://visualgenome.org/api/v0](https://homes.cs.washington.edu/~ranjay/visualgenome/api.html)).
+1. Download the images and corresponding annotations.
 2. Create the following directories:
 
    ```
@@ -46,4 +45,3 @@ Add the following to `.gitignore` to keep dataset files local:
 data/visual_genome/images/
 data/visual_genome/annotations/
 ```
-
