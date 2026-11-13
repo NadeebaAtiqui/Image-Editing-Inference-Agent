@@ -24,3 +24,26 @@ Visual Genome provides annotated images, object labels, attributes, spatial rela
 - **Visual Grounding:** Identifies and localizes candidate editing targets using bounding boxes or segmentation masks, mapping visual references to precise image regions.
 
 - **Adobe Photoshop UXP:** Plugin framework that integrates the inference agent with Photoshop, translating predicted editing actions and localized visual targets into executable image-editing operations.
+
+
+## Dataset Setup
+
+This project uses the [Visual Genome dataset](https://visualgenome.org/) for image annotations and inference testing. Dataset files are not included in this repository.
+
+1. Download the images and corresponding annotations from [Visual Genome](https://visualgenome.org/api/v0).
+2. Create the following directories:
+
+   ```
+   data/visual_genome/images/
+   data/visual_genome/annotations/
+   ```
+
+3. Place the downloaded images and annotations in their respective directories.
+
+Add the following to `.gitignore` to keep dataset files local:
+
+```gitignore
+data/visual_genome/images/
+data/visual_genome/annotations/
+```
+
