@@ -218,3 +218,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Visual Genome dataset
+data/visual_genome/images/
+data/visual_genome/annotations/
