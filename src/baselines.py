@@ -8,7 +8,27 @@ from grounding import (
 
 from linguistic import extract_linguistic_evidence
 from inference import resolve_visual_evidence
+from bayesian_network import IMPLICIT_ACTION_WEIGHTS
 
+
+# Same synonym normalization that infer_edit applies
+ACTION_SYNONYMS = {
+    "delete": "remove",
+    "erase": "remove"
+}
+
+
+def get_object_labels(annotations):
+    return sorted({
+        name.lower()
+        for obj in annotations["objects"]
+        for name in obj["names"]
+    })
+
+
+# ---------------------------------------------------------------------------
+# Basic baseline (unchanged): explicit keywords only
+# ---------------------------------------------------------------------------
 
 def rule_based_inference(image_id, instruction):
     annotations = load_annotations(image_id)
@@ -60,10 +80,178 @@ def rule_based_inference(image_id, instruction):
     }
 
 
-if __name__ == "__main__":
-    result = rule_based_inference(
-        image_id=1,
-        instruction="Remove the man wearing red"
+# ---------------------------------------------------------------------------
+# Enhanced deterministic baseline: same evidence as the Bayesian agent,
+# decided with fixed rules instead of probabilistic inference
+# ---------------------------------------------------------------------------
+
+def resolve_action(linguistic):
+    """
+    Returns (action, ranked_suggestions).
+
+    - Explicit cues take precedence and are synonym-normalized.
+    - Implicit cues map to their highest-weighted action from the same
+      IMPLICIT_ACTION_WEIGHTS table the Bayesian network uses.
+    - The action is ambiguous only when the top weights are exactly tied.
+    - With no recognized cue, the action is unresolved.
+    """
+    explicit = linguistic["action_cue"]
+
+    if explicit:
+        return ACTION_SYNONYMS.get(explicit, explicit), []
+
+    implicit = linguistic["implicit_cue"]
+
+    if implicit is None:
+        return None, []
+
+    weights = IMPLICIT_ACTION_WEIGHTS[implicit]
+
+    # Stable sort keeps the table's order among equal weights
+    ranked = sorted(
+        weights.items(),
+        key=lambda item: item[1],
+        reverse=True
     )
 
-    print(json.dumps(result, indent=4))
+    top_weight = ranked[0][1]
+    tied = [action for action, weight in ranked if weight == top_weight]
+
+    if len(tied) > 1:
+        return None, [action for action, _ in ranked]
+
+    return tied[0], []
+
+
+def resolve_target(linguistic, visual):
+    """
+    Returns (object_id, reason).
+
+    A target is selected only when exactly one candidate satisfies every
+    supplied color and position cue. reason is None when resolved,
+    otherwise "ambiguous" (several candidates satisfy all cues) or
+    "no_match" (no candidate satisfies all cues).
+    """
+    color = linguistic["color_cue"]
+    position = linguistic["position_cue"]
+
+    matching = [
+        candidate for candidate in visual
+        if (not color or color in candidate["colors"])
+        and (not position or position == candidate["position"])
+    ]
+
+    if len(matching) == 1:
+        return matching[0]["object_id"], None
+
+    if not matching:
+        return None, "no_match"
+
+    return None, "ambiguous"
+
+
+def build_clarification(action, suggestions, linguistic,
+                        target, target_label):
+    action_unresolved = action is None
+    target_unresolved = target is None
+
+    if action_unresolved and target_unresolved:
+        return "Which editing action and target did you intend?"
+
+    if target_unresolved:
+        return (
+            f"Could you clarify which {target_label} "
+            "you want to edit?"
+        )
+
+    if action_unresolved:
+        if len(suggestions) >= 3:
+            return (
+                f"Would you like to {suggestions[0]}, "
+                f"{suggestions[1]}, or {suggestions[2]} "
+                f"the {target_label}?"
+            )
+
+        if len(suggestions) == 2:
+            return (
+                f"Would you like to {suggestions[0]} or "
+                f"{suggestions[1]} the {target_label}?"
+            )
+
+        return "Could you clarify the intended editing action?"
+
+    return None
+
+
+def enhanced_rule_based_inference(image_id, instruction):
+    annotations = load_annotations(image_id)
+
+    linguistic = extract_linguistic_evidence(
+        instruction,
+        get_object_labels(annotations)
+    )
+
+    action, suggestions = resolve_action(linguistic)
+    target_label = linguistic["target_label"]
+
+    visual = []
+    target = None
+    target_reason = "no_label"
+
+    if target_label is not None:
+        candidates = get_candidates(annotations, target_label)
+
+        if candidates:
+            visual = [
+                extract_visual_evidence(candidate, annotations)
+                for candidate in candidates
+            ]
+
+            target, target_reason = resolve_target(
+                linguistic,
+                visual
+            )
+        else:
+            target_reason = "no_candidates"
+
+    if target_label is None:
+        clarification = (
+            "Which object in the image would you like to edit?"
+        )
+    else:
+        clarification = build_clarification(
+            action,
+            suggestions,
+            linguistic,
+            target,
+            target_label
+        )
+
+    return {
+        "instruction": instruction,
+        "linguistic_evidence": linguistic,
+        "visual_evidence": visual,
+        "action_suggestions": suggestions,
+        "target_resolution": target_reason,
+        "inferred_action": action,
+        "inferred_target": target,
+        "status": (
+            "ready" if clarification is None
+            else "clarification_required"
+        ),
+        "clarification": clarification
+    }
+
+
+if __name__ == "__main__":
+    for instruction in [
+        "Remove the man wearing red",
+        "Make the clock stand out",
+        "Get rid of the man wearing red on the right"
+    ]:
+        result = enhanced_rule_based_inference(
+            image_id=1,
+            instruction=instruction
+        )
+
+        print(json.dumps(result, indent=4))

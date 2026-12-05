@@ -1,7 +1,10 @@
 import time
 
 from inference import infer_edit
-from baselines import rule_based_inference
+from baselines import (
+    rule_based_inference,
+    enhanced_rule_based_inference
+)
 
 
 TEST_CASES = [
@@ -221,29 +224,28 @@ def evaluate(test_cases, inference_function, model_name):
     }
 
 
-def compare_models(test_cases):
-    bayesian = evaluate(
-        test_cases,
-        infer_edit,
-        "Bayesian Inference"
-    )
+MODELS = [
+    ("Bayesian", infer_edit),
+    ("Rule-Based", rule_based_inference),
+    ("Enhanced Rules", enhanced_rule_based_inference)
+]
 
-    baseline = evaluate(
-        test_cases,
-        rule_based_inference,
-        "Rule-Based Baseline"
-    )
+
+def compare_models(test_cases, models=MODELS):
+    results = {
+        name: evaluate(test_cases, function, name)
+        for name, function in models
+    }
+
+    names = [name for name, _ in models]
+    width = 28 + 16 * len(names)
 
     print("\n========== Model Comparison ==========")
     print(f"Total test cases: {len(test_cases)}\n")
 
-    print(
-        f"{'Metric':<28}"
-        f"{'Bayesian':>15}"
-        f"{'Rule-Based':>15}"
-    )
-
-    print("-" * 58)
+    print(f"{'Metric':<28}"
+          + "".join(f"{name:>16}" for name in names))
+    print("-" * width)
 
     metrics = {
         "action_accuracy": "Action accuracy",
@@ -253,40 +255,32 @@ def compare_models(test_cases):
     }
 
     for key, label in metrics.items():
-        print(
-            f"{label:<28}"
-            f"{bayesian[key]:>15.2%}"
-            f"{baseline[key]:>15.2%}"
-        )
+        print(f"{label:<28}"
+              + "".join(f"{results[n][key]:>16.2%}" for n in names))
 
-    print(
-        f"{'Average time (ms)':<28}"
-        f"{bayesian['average_time_ms']:>15.2f}"
-        f"{baseline['average_time_ms']:>15.2f}"
-    )
+    print(f"{'Average time (ms)':<28}"
+          + "".join(
+              f"{results[n]['average_time_ms']:>16.2f}" for n in names
+          ))
 
     print("\n========== Accuracy by Category ==========")
 
-    print(
-        f"{'Category':<28}"
-        f"{'Bayesian':>15}"
-        f"{'Rule-Based':>15}"
-    )
+    print(f"{'Category':<28}"
+          + "".join(f"{name:>16}" for name in names))
+    print("-" * width)
 
-    print("-" * 58)
+    first = results[names[0]]["category_results"]
 
-    for category in bayesian["category_results"]:
-        b = bayesian["category_results"][category]
-        r = baseline["category_results"][category]
+    for category in first:
+        row = ""
 
-        b_accuracy = b["correct"] / b["total"]
-        r_accuracy = r["correct"] / r["total"]
+        for n in names:
+            c = results[n]["category_results"][category]
+            row += f"{c['correct'] / c['total']:>16.2%}"
 
-        print(
-            f"{category:<28}"
-            f"{b_accuracy:>15.2%}"
-            f"{r_accuracy:>15.2%}"
-        )
+        print(f"{category:<28}" + row)
+
+    return results
 
 
 if __name__ == "__main__":
