@@ -16,6 +16,10 @@ from variable_elimination import (
 )
 
 
+# Placeholder target domain value when no candidate object exists
+NO_TARGET = "none"
+
+
 # Retained for the rule-based baseline
 def resolve_visual_evidence(linguistic, candidates):
     color = linguistic["color_cue"]
@@ -108,6 +112,89 @@ def is_ambiguous(distribution, margin=0.1):
     )
 
 
+def select_linguistic_cue(linguistic):
+    # Explicit cues take precedence; synonyms are normalized
+    action_cue = linguistic["action_cue"]
+    implicit_cue = linguistic["implicit_cue"]
+
+    if action_cue in ["delete", "erase"]:
+        action_cue = "remove"
+
+    return action_cue or implicit_cue or "unknown"
+
+
+def infer_without_target(instruction, linguistic):
+    """
+    Handles instructions whose target object is missing from the image
+    or was not recognized. The action is still inferred, using a network
+    with a single placeholder target and no visual evidence, so the
+    action posterior is the same as it would be for any uninformative
+    target. The agent then asks which object the user meant.
+    """
+    linguistic_cue = select_linguistic_cue(linguistic)
+
+    network = build_network([NO_TARGET])
+
+    evidence = {"L": linguistic_cue}
+
+    posterior = variable_elimination(
+        network,
+        query_variables=["A"],
+        evidence=evidence
+    )
+
+    action_posterior = marginal_distribution(posterior, "A")
+
+    action_ambiguous = (
+        linguistic_cue == "unknown"
+        or is_ambiguous(action_posterior)
+    )
+
+    best_action = max(
+        action_posterior,
+        key=action_posterior.get
+    )
+
+    target_label = linguistic["target_label"]
+
+    if target_label is None:
+        clarification = (
+            "Which object in the image would you like to edit?"
+        )
+    else:
+        clarification = (
+            f"I couldn't find a {target_label} in the image. "
+            "Which object would you like to edit?"
+        )
+
+    return {
+        "instruction": instruction,
+        "linguistic_evidence": linguistic,
+        "visual_evidence": [],
+        "candidate_evidence": {},
+        "observed_evidence": evidence,
+
+        "action_posterior": {
+            key: round(value, 6)
+            for key, value in action_posterior.items()
+        },
+
+        "target_posterior": {},
+
+        "inferred_action": (
+            None if action_ambiguous else best_action
+        ),
+
+        "inferred_target": None,
+
+        # No action-target assignment exists without a target
+        "posterior_probability": None,
+
+        "status": "clarification_required",
+        "clarification": clarification
+    }
+
+
 def infer_edit(image_id, instruction):
     annotations = load_annotations(image_id)
 
@@ -124,16 +211,13 @@ def infer_edit(image_id, instruction):
 
     target_label = linguistic["target_label"]
 
-    if target_label is None:
-        raise ValueError("No target label identified.")
-
-    candidates = get_candidates(
-        annotations,
-        target_label
+    candidates = (
+        get_candidates(annotations, target_label)
+        if target_label is not None else []
     )
 
     if not candidates:
-        raise ValueError("No candidate targets found.")
+        return infer_without_target(instruction, linguistic)
 
     visual = [
         extract_visual_evidence(candidate, annotations)
@@ -155,16 +239,7 @@ def infer_edit(image_id, instruction):
         candidate_evidence
     )
 
-    # Resolve explicit and implicit linguistic cues
-    action_cue = linguistic["action_cue"]
-    implicit_cue = linguistic["implicit_cue"]
-
-    if action_cue in ["delete", "erase"]:
-        action_cue = "remove"
-
-    linguistic_cue = (
-        action_cue or implicit_cue or "unknown"
-    )
+    linguistic_cue = select_linguistic_cue(linguistic)
 
     evidence = {
         "L": linguistic_cue
