@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body {
+            color: var(--uxp-host-text-color);
+            background-color: var(--uxp-host-background-color);
+            font-size: var(--uxp-host-font-size);
+            padding: 10px;
+        }
+        h3 { margin: 0 0 8px 0; }
+        textarea {
+            width: 100%;
+            height: 64px;
+            margin: 6px 0;
+        }
+        button { margin-right: 6px; }
+        .row { display: flex; align-items: center; margin-top: 4px; }
+        #server { font-size: 11px; opacity: 0.8; margin-left: auto; }
+        #question {
+            display: none;
+            margin: 8px 0;
+            padding: 8px;
+            border: 1px solid #c9a227;
+            border-radius: 4px;
+        }
+        #status { margin-top: 10px; white-space: pre-wrap; }
+        .error { color: #e5534b; }
+        .ok { color: #3fb950; }
+        #details { margin-top: 6px; font-size: 11px; opacity: 0.75;
+                   white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+    <h3>Edit Agent</h3>
+    <div>Describe the edit, e.g. "remove the man in red on the left".</div>
+
+    <div id="question"></div>
+
+    <textarea id="instruction" placeholder="Type an instruction..."></textarea>
+
+    <div class="row">
+        <button id="run">Run</button>
+        <button id="reset">Start over</button>
+        <span id="server">Server: checking...</span>
+    </div>
+
+    <div id="status"></div>
+    <div id="details"></div>
+
+    <script src="main.js"></script>
+</body>
+</html>
