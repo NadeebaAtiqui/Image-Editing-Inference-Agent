@@ -14,6 +14,8 @@ same regardless of where the evidence comes from.
   colors from pixels, the target label from the instruction's grammar.
 """
 
+import time
+
 from PIL import Image
 
 from grounding import (
@@ -149,21 +151,33 @@ class ImageProvider(EvidenceProvider):
         # so results stay small and printable. Keyed by object_id.
         self.masks = {}
 
+        # Seconds spent in each stage of the latest request
+        self.timings = {}
+
     def extract_linguistic(self, instruction):
         from instruction_parser import parse_instruction
-        return parse_instruction(instruction)
+
+        start = time.perf_counter()
+        linguistic = parse_instruction(instruction)
+        self.timings["parse"] = round(time.perf_counter() - start, 3)
+
+        return linguistic
 
     def get_visual_candidates(self, target_label):
         from color_analysis import color_shares, dominant_colors
 
         visual = []
 
+        start = time.perf_counter()
         detections = self.detector.detect(self.image, target_label)
+        self.timings["detection"] = round(time.perf_counter() - start, 3)
 
         positions = relative_positions(
             [detection["box"] for detection in detections],
             self.image.width
         )
+
+        start = time.perf_counter()
 
         segments = (
             self.segmenter.segment(
@@ -173,6 +187,9 @@ class ImageProvider(EvidenceProvider):
             if self.segmenter is not None and detections else
             [(None, None)] * len(detections)
         )
+
+        self.timings["segmentation"] = round(time.perf_counter() - start, 3)
+        start = time.perf_counter()
 
         self.masks = {}
 
@@ -197,5 +214,7 @@ class ImageProvider(EvidenceProvider):
                 "score": detection["score"],
                 "mask_score": mask_score
             })
+
+        self.timings["colors"] = round(time.perf_counter() - start, 3)
 
         return visual

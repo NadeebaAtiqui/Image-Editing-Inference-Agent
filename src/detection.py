@@ -19,13 +19,34 @@ TEXT_THRESHOLD = 0.25
 # Boxes overlapping more than this are treated as duplicates
 DUPLICATE_IOU = 0.8
 
+# Input resolution. The model's default is a shortest side of 800 px;
+# 512 px is about 2.4x fewer pixels and much faster on CPU, at some cost
+# for small objects. Use None for the model's default.
+DETECTION_SIZE = {"shortest_edge": 512, "longest_edge": 853}
+
+# Detections are cached per (image, phrase), so follow-up instructions
+# on the same image skip the model. Oldest entries are dropped first.
+CACHE_SIZE = 16
+
+
+def image_key(image):
+    """Content hash of an image, used as a cache key."""
+    import hashlib
+
+    return hashlib.md5(
+        image.tobytes() + str(image.size).encode()
+    ).hexdigest()
+
 
 class GroundingDinoDetector:
-    def __init__(self, model_id=MODEL_ID):
+    def __init__(self, model_id=MODEL_ID, size=DETECTION_SIZE):
         self.model_id = model_id
+        self.size = size
         self._processor = None
         self._model = None
         self._device = None
+        self._cache = {}
+        self._reported_size = False
 
     def _load(self):
         if self._model is not None:
@@ -57,16 +78,30 @@ class GroundingDinoDetector:
         """
         import torch
 
+        key = (image_key(image), label.lower().strip(),
+               box_threshold, text_threshold)
+
+        if key in self._cache:
+            return [dict(d) for d in self._cache[key]]
+
         self._load()
 
         # Grounding DINO expects lowercase phrases ending with a period
         prompt = f"{label.lower().strip()}."
 
+        size_kwargs = {"size": self.size} if self.size else {}
+
         inputs = self._processor(
             images=image.convert("RGB"),
             text=prompt,
-            return_tensors="pt"
+            return_tensors="pt",
+            **size_kwargs
         ).to(self._device)
+
+        if not self._reported_size:
+            height, width = inputs["pixel_values"].shape[-2:]
+            print(f"[detection] model input size: {width}x{height}")
+            self._reported_size = True
 
         with torch.no_grad():
             outputs = self._model(**inputs)
@@ -88,8 +123,14 @@ class GroundingDinoDetector:
         ]
 
         detections.sort(key=lambda d: d["score"], reverse=True)
+        detections = remove_duplicates(detections)
 
-        return remove_duplicates(detections)
+        if len(self._cache) >= CACHE_SIZE:
+            self._cache.pop(next(iter(self._cache)))
+
+        self._cache[key] = detections
+
+        return [dict(d) for d in detections]
 
 
 def to_xywh(box):
