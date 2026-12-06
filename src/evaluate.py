@@ -125,6 +125,146 @@ TEST_CASES = [
 ]
 
 
+# Held-out evaluation cases. Expected answers are based on what the
+# images actually show (checked visually), not on the annotations, so
+# annotation noise can cause genuine failures. Nothing is tuned on
+# these cases.
+HELDOUT_TEST_CASES = [
+    # Image 7: three books. 1060407 is a white notebook on the left
+    # (annotated "red" because of a red pen lying on it), 1060434 is
+    # an open book right of center with no color annotation, and
+    # 5172 is a purple book on the right.
+    {
+        "category": "explicit",
+        "image_id": 7,
+        "instruction": "Remove the purple book",
+        "expected_action": "remove",
+        "expected_target": 5172
+    },
+    {
+        "category": "explicit",
+        "image_id": 7,
+        "instruction": "Remove the book on the left",
+        "expected_action": "remove",
+        "expected_target": 1060407
+    },
+    {
+        "category": "combined",
+        "image_id": 7,
+        "instruction": "Blur the purple book on the right",
+        "expected_action": "blur",
+        "expected_target": 5172
+    },
+    {
+        "category": "implicit",
+        "image_id": 7,
+        "instruction": "Get rid of the purple book",
+        "expected_action": "remove",
+        "expected_target": 5172
+    },
+    {
+        "category": "ambiguous",
+        "image_id": 7,
+        "instruction": "Remove the book",
+        "expected_action": "remove",
+        "expected_target": None
+    },
+    {
+        "category": "ambiguous",
+        "image_id": 7,
+        "instruction": "Remove the book on the right",
+        "expected_action": "remove",
+        "expected_target": None
+    },
+    {
+        "category": "ambiguous",
+        "image_id": 7,
+        "instruction": "Make the purple book stand out",
+        "expected_action": None,
+        "expected_target": 5172
+    },
+    {
+        # Judgment call: "less distracting" plausibly means blur,
+        # darken, or remove, so clarification is the expected behavior.
+        "category": "ambiguous",
+        "image_id": 7,
+        "instruction": "Make the book on the left less distracting",
+        "expected_action": None,
+        "expected_target": 1060407
+    },
+    {
+        "category": "conflicting",
+        "image_id": 7,
+        "instruction": "Remove the purple book on the left",
+        "expected_action": "remove",
+        "expected_target": None
+    },
+    {
+        # The notebook is visibly white, but its only color evidence
+        # is "red" from an overlapping region phrase.
+        "category": "annotation_noise",
+        "image_id": 7,
+        "instruction": "Remove the white book on the left",
+        "expected_action": "remove",
+        "expected_target": 1060407
+    },
+
+    # Image 12: two computer keyboards. 1024187 is black on the left,
+    # 1024220 is white on the right.
+    {
+        "category": "explicit",
+        "image_id": 12,
+        "instruction": "Remove the white computer keyboard",
+        "expected_action": "remove",
+        "expected_target": 1024220
+    },
+    {
+        "category": "explicit",
+        "image_id": 12,
+        "instruction": "Delete the computer keyboard on the right",
+        "expected_action": "remove",
+        "expected_target": 1024220
+    },
+    {
+        "category": "combined",
+        "image_id": 12,
+        "instruction": "Brighten the black computer keyboard on the left",
+        "expected_action": "brighten",
+        "expected_target": 1024187
+    },
+    {
+        "category": "implicit",
+        "image_id": 12,
+        "instruction": "Make the white computer keyboard smaller",
+        "expected_action": "resize",
+        "expected_target": 1024220
+    },
+    {
+        "category": "ambiguous",
+        "image_id": 12,
+        "instruction": "Remove the computer keyboard",
+        "expected_action": "remove",
+        "expected_target": None
+    },
+    {
+        "category": "conflicting",
+        "image_id": 12,
+        "instruction": "Remove the black computer keyboard on the right",
+        "expected_action": "remove",
+        "expected_target": None
+    },
+    {
+        # Natural phrasing: "keyboard" rather than the annotation
+        # label "computer keyboard".
+        "category": "vocabulary",
+        "image_id": 12,
+        "instruction": "Darken the keyboard on the left",
+        "expected_action": "darken",
+        "expected_target": 1024187
+    }
+]
+
+
 def evaluate(test_cases, inference_function, model_name):
     action_correct = 0
     target_correct = 0
@@ -283,5 +423,23 @@ def compare_models(test_cases, models=MODELS):
     return results
 
 
+TEST_SETS = {
+    "dev": TEST_CASES,
+    "heldout": HELDOUT_TEST_CASES
+}
+
+
 if __name__ == "__main__":
-    compare_models(TEST_CASES)
+    import sys
+
+    # Usage: python evaluate.py [dev|heldout]   (default: dev)
+    set_name = sys.argv[1] if len(sys.argv) > 1 else "dev"
+
+    if set_name not in TEST_SETS:
+        raise SystemExit(
+            f"Unknown test set '{set_name}'. "
+            f"Choose from: {', '.join(TEST_SETS)}"
+        )
+
+    print(f"Evaluating test set: {set_name}")
+    compare_models(TEST_SETS[set_name])
