@@ -1,13 +1,6 @@
 import json
 import math
 
-from grounding import (
-    load_annotations,
-    get_candidates,
-    extract_visual_evidence
-)
-
-from linguistic import extract_linguistic_evidence
 from bayesian_network import build_network
 
 from variable_elimination import (
@@ -16,7 +9,9 @@ from variable_elimination import (
 )
 
 
-# Placeholder target domain value when no candidate object exists
+# Target value meaning "no candidate fits". Used as the placeholder when
+# no candidate object exists, and as the null target when the user's
+# description may fit none of the candidates.
 NO_TARGET = "none"
 
 
@@ -196,33 +191,37 @@ def infer_without_target(instruction, linguistic):
 
 
 def infer_edit(image_id, instruction):
-    annotations = load_annotations(image_id)
+    """Visual Genome entry point, used by evaluation."""
+    from providers import VisualGenomeProvider
 
-    object_labels = sorted({
-        name.lower()
-        for obj in annotations["objects"]
-        for name in obj["names"]
-    })
-
-    linguistic = extract_linguistic_evidence(
-        instruction,
-        object_labels
+    return infer_with_provider(
+        VisualGenomeProvider(image_id),
+        instruction
     )
+
+
+def infer_edit_image(image_path, instruction, detector=None):
+    """Entry point for any image file."""
+    from providers import ImageProvider
+
+    return infer_with_provider(
+        ImageProvider(image_path, detector=detector),
+        instruction
+    )
+
+
+def infer_with_provider(provider, instruction):
+    linguistic = provider.extract_linguistic(instruction)
 
     target_label = linguistic["target_label"]
 
-    candidates = (
-        get_candidates(annotations, target_label)
+    visual = (
+        provider.get_visual_candidates(target_label)
         if target_label is not None else []
     )
 
-    if not candidates:
+    if not visual:
         return infer_without_target(instruction, linguistic)
-
-    visual = [
-        extract_visual_evidence(candidate, annotations)
-        for candidate in candidates
-    ]
 
     candidate_evidence = build_candidate_evidence(
         linguistic,
@@ -231,12 +230,20 @@ def infer_edit(image_id, instruction):
 
     candidate_ids = [
         candidate["object_id"]
-        for candidate in candidates
+        for candidate in visual
     ]
+
+    # Include a null target whenever a visual cue is observed, so the
+    # posterior itself can express "this description fits none of the
+    # candidates" instead of relying on a hard conflict rule.
+    has_visual_cue = bool(
+        linguistic["color_cue"] or linguistic["position_cue"]
+    )
 
     network = build_network(
         candidate_ids,
-        candidate_evidence
+        candidate_evidence,
+        null_target=NO_TARGET if has_visual_cue else None
     )
 
     linguistic_cue = select_linguistic_cue(linguistic)
@@ -273,17 +280,14 @@ def infer_edit(image_id, instruction):
         or is_ambiguous(action_posterior)
     )
 
-    target_ambiguous = is_ambiguous(target_posterior)
+    best_target = max(target_posterior, key=target_posterior.get)
 
-    evidence_conflict = not any(
-        all(
-            value is not False
-            for value in attributes.values()
-        )
-        for attributes in candidate_evidence.values()
+    # The null target winning means no candidate fits the description
+    no_fitting_target = best_target == NO_TARGET
+
+    target_ambiguous = (
+        is_ambiguous(target_posterior) or no_fitting_target
     )
-
-    target_ambiguous = target_ambiguous or evidence_conflict
 
     clarification_required = (
         action_ambiguous or target_ambiguous
@@ -294,6 +298,12 @@ def infer_edit(image_id, instruction):
     if action_ambiguous and target_ambiguous:
         clarification = (
             "Which editing action and target did you intend?"
+        )
+
+    elif no_fitting_target:
+        clarification = (
+            f"I couldn't find a {target_label} matching that "
+            "description. Which one did you mean?"
         )
 
     elif target_ambiguous:
@@ -350,7 +360,15 @@ def infer_edit(image_id, instruction):
 
         "inferred_target": (
             None if target_ambiguous
-            else result["assignment"]["T"]
+            else best_target
+        ),
+
+        "target_box": (
+            None if target_ambiguous
+            else next(
+                candidate.get("box") for candidate in visual
+                if candidate["object_id"] == best_target
+            )
         ),
 
         "posterior_probability": round(

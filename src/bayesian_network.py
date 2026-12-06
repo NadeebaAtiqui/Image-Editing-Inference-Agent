@@ -26,6 +26,18 @@ IMPLICIT_ACTION_WEIGHTS = {
 }
 
 
+# Likelihood that an observed visual cue would "match" if the user's
+# description fits none of the candidates (the null target). It sits
+# between a contradicted cue (0.1) and a matching cue (0.9), so that:
+#   - a candidate that contradicts every observed cue loses to the null
+#     target, and the agent asks instead of acting;
+#   - a candidate supported by at least one cue still beats the null
+#     target when two cues are observed and one is contradicted
+#     (0.9 x 0.1 = 0.09 > 0.2 x 0.2 = 0.04).
+# This is a heuristic, not a learned value.
+NULL_CUE_LIKELIHOOD = 0.2
+
+
 class BayesianNetwork:
     def __init__(self):
         self.variables = {}
@@ -40,11 +52,22 @@ class BayesianNetwork:
         self.cpts[variable] = cpt
 
 
-def build_network(candidate_ids, candidate_evidence=None):
+def build_network(candidate_ids, candidate_evidence=None,
+                  null_target=None):
+    """
+    candidate_ids: object IDs of the candidate targets.
+    candidate_evidence: per-candidate color/spatial match flags.
+    null_target: optional extra target value meaning "the description
+        fits none of the candidates". Its visual likelihoods are
+        NULL_CUE_LIKELIHOOD for every cue.
+    """
     if not candidate_ids:
         raise ValueError("At least one candidate is required.")
 
     candidate_evidence = candidate_evidence or {}
+
+    if null_target is not None:
+        candidate_ids = list(candidate_ids) + [null_target]
 
     network = BayesianNetwork()
 
@@ -156,6 +179,13 @@ def build_network(candidate_ids, candidate_evidence=None):
     spatial_cpt = {}
 
     for t in candidate_ids:
+        if null_target is not None and t == null_target:
+            color_cpt[("match", t)] = NULL_CUE_LIKELIHOOD
+            color_cpt[("no_match", t)] = 1 - NULL_CUE_LIKELIHOOD
+            spatial_cpt[("match", t)] = NULL_CUE_LIKELIHOOD
+            spatial_cpt[("no_match", t)] = 1 - NULL_CUE_LIKELIHOOD
+            continue
+
         evidence = candidate_evidence.get(t, {})
 
         color_match = evidence.get("color_match")

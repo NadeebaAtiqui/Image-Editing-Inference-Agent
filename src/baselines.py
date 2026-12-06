@@ -127,27 +127,45 @@ def resolve_target(linguistic, visual):
     """
     Returns (object_id, reason).
 
-    A target is selected only when exactly one candidate satisfies every
-    supplied color and position cue. reason is None when resolved,
-    otherwise "ambiguous" (several candidates satisfy all cues) or
-    "no_match" (no candidate satisfies all cues).
+    Each candidate scores one point per supplied color or position cue
+    it satisfies. The unique highest-scoring candidate is selected if it
+    satisfies at least one cue. reason is None when resolved, otherwise
+    "ambiguous" (tied candidates) or "no_match" (no cue satisfied).
+    With no visual cues, a single candidate is selected directly.
     """
     color = linguistic["color_cue"]
     position = linguistic["position_cue"]
 
-    matching = [
-        candidate for candidate in visual
-        if (not color or color in candidate["colors"])
-        and (not position or position == candidate["position"])
-    ]
+    if not color and not position:
+        if len(visual) == 1:
+            return visual[0]["object_id"], None
 
-    if len(matching) == 1:
-        return matching[0]["object_id"], None
+        return None, "ambiguous"
 
-    if not matching:
+    scores = {}
+
+    for candidate in visual:
+        score = 0
+
+        if color and color in candidate["colors"]:
+            score += 1
+
+        if position and position == candidate["position"]:
+            score += 1
+
+        scores[candidate["object_id"]] = score
+
+    best_score = max(scores.values())
+
+    if best_score == 0:
         return None, "no_match"
 
-    return None, "ambiguous"
+    best = [oid for oid, score in scores.items() if score == best_score]
+
+    if len(best) > 1:
+        return None, "ambiguous"
+
+    return best[0], None
 
 
 def build_clarification(action, suggestions, linguistic,
