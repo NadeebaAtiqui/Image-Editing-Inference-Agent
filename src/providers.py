@@ -122,7 +122,15 @@ def relative_positions(boxes, image_width):
 
 
 class ImageProvider(EvidenceProvider):
-    def __init__(self, image_path, detector=None):
+    """
+    detector: object with detect(image, label); defaults to Grounding DINO.
+    segmenter: object with segment(image, boxes); defaults to SAM.
+        Pass use_masks=False to skip segmentation (faster, box-based
+        colors, no mask in the edit command).
+    """
+
+    def __init__(self, image_path, detector=None, segmenter=None,
+                 use_masks=True):
         self.image_path = str(image_path)
         self.image = Image.open(self.image_path).convert("RGB")
 
@@ -130,7 +138,16 @@ class ImageProvider(EvidenceProvider):
             from detection import GroundingDinoDetector
             detector = GroundingDinoDetector()
 
+        if segmenter is None and use_masks:
+            from segmentation import SamSegmenter
+            segmenter = SamSegmenter()
+
         self.detector = detector
+        self.segmenter = segmenter if use_masks else None
+
+        # Masks are kept here rather than in the evidence dictionaries,
+        # so results stay small and printable. Keyed by object_id.
+        self.masks = {}
 
     def extract_linguistic(self, instruction):
         from instruction_parser import parse_instruction
@@ -148,8 +165,24 @@ class ImageProvider(EvidenceProvider):
             self.image.width
         )
 
+        segments = (
+            self.segmenter.segment(
+                self.image,
+                [detection["box"] for detection in detections]
+            )
+            if self.segmenter is not None and detections else
+            [(None, None)] * len(detections)
+        )
+
+        self.masks = {}
+
         for index, detection in enumerate(detections):
-            shares = color_shares(self.image, detection["box"])
+            mask, mask_score = segments[index]
+
+            if mask is not None:
+                self.masks[index] = mask
+
+            shares = color_shares(self.image, detection["box"], mask)
 
             visual.append({
                 "object_id": index,
@@ -161,7 +194,8 @@ class ImageProvider(EvidenceProvider):
                     detection["box"], self.image.width
                 ),
                 "box": detection["box"],
-                "score": detection["score"]
+                "score": detection["score"],
+                "mask_score": mask_score
             })
 
         return visual

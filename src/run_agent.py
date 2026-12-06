@@ -6,15 +6,21 @@ Usage (from src/):
     python run_agent.py path\\to\\photo.jpg "make the dog stand out" --show
     python run_agent.py path\\to\\photo.jpg "blur the car" --json
 
---show  draws the candidate boxes, highlighting the selected target
---json  prints the full inference result as JSON
+--show      draws the candidate boxes and the selected target's mask
+--json      prints the full inference result as JSON
+--no-masks  skips SAM segmentation (faster; no mask file)
+
+The edit command is saved to outputs/<image>_command.json, and the
+target's mask to outputs/<image>_target<N>_mask.png.
 """
 
 import argparse
 import json
 import time
 
-from inference import infer_edit_image
+from inference import infer_with_provider
+from providers import ImageProvider
+from edit_command import build_edit_command
 
 
 def summarize(result):
@@ -61,7 +67,31 @@ def summarize(result):
         print(f"Clarification: {result['clarification']}")
 
 
-def show(image_path, result):
+def print_command(command):
+    print("\n----- Edit command -----")
+    print(f"Status: {command['status']}")
+
+    if command["clarification"]:
+        print(f"Question: {command['clarification']}")
+
+    print(f"Action: {command['action']}")
+
+    if command["target"]:
+        target = command["target"]
+        print(
+            f"Target: {target['label']} #{target['object_id']}  "
+            f"box={target['box']}"
+        )
+        print(f"Mask: {target['mask_path'] or '-'}")
+
+    print(f"Parameters: {json.dumps(command['parameters'])}")
+
+    if command.get("command_path"):
+        print(f"Saved: {command['command_path']}")
+
+
+def show(image_path, result, mask=None):
+    import numpy as np
     import matplotlib.pyplot as plt
     import matplotlib.patches as patches
     from PIL import Image
@@ -69,6 +99,11 @@ def show(image_path, result):
     image = Image.open(image_path)
     fig, ax = plt.subplots(figsize=(12, 8))
     ax.imshow(image)
+
+    if mask is not None:
+        overlay = np.zeros((*mask.shape, 4))
+        overlay[mask] = (0.0, 1.0, 0.0, 0.4)
+        ax.imshow(overlay)
 
     for candidate in result["visual_evidence"]:
         x0, y0, x1, y1 = candidate["box"]
@@ -112,10 +147,16 @@ def main():
                         help="display candidate boxes")
     parser.add_argument("--json", action="store_true",
                         help="print the full result as JSON")
+    parser.add_argument("--no-masks", action="store_true",
+                        help="skip SAM segmentation")
     args = parser.parse_args()
 
     start = time.perf_counter()
-    result = infer_edit_image(args.image, args.instruction)
+
+    provider = ImageProvider(args.image, use_masks=not args.no_masks)
+    result = infer_with_provider(provider, args.instruction)
+    command = build_edit_command(result, provider)
+
     elapsed = time.perf_counter() - start
 
     if args.json:
@@ -123,10 +164,15 @@ def main():
     else:
         summarize(result)
 
+    print_command(command)
     print(f"\nTime: {elapsed:.1f} s")
 
     if args.show:
-        show(args.image, result)
+        show(
+            args.image,
+            result,
+            provider.masks.get(result["inferred_target"])
+        )
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@ MIN_COLOR_SHARE = 0.15
 # Fraction of the box (per side) kept around its center
 CENTER_FRACTION = 0.6
 
-# Pixels sampled per object (the crop is downscaled to about this many)
+# Pixels sampled per object
 SAMPLE_PIXELS = 4096
 
 
@@ -80,22 +80,38 @@ def central_crop(image, box):
     ))
 
 
-def color_shares(image, box):
-    """Returns {color_name: share of central pixels}, shares sum to 1."""
-    crop = central_crop(image.convert("RGB"), box)
+def _sample(pixels):
+    """Evenly subsamples an (N, 3) pixel array to about SAMPLE_PIXELS."""
+    if len(pixels) > SAMPLE_PIXELS:
+        step = len(pixels) / SAMPLE_PIXELS
+        pixels = pixels[(np.arange(SAMPLE_PIXELS) * step).astype(int)]
 
-    if crop.width < 1 or crop.height < 1:
+    return pixels
+
+
+def color_shares(image, box, mask=None):
+    """
+    Returns {color_name: share of pixels}, shares sum to 1.
+
+    With a mask (boolean array, image-sized), only the object's own
+    pixels are used. Without one, the central part of the box is used.
+    """
+    rgb = image.convert("RGB")
+
+    if mask is not None and np.any(mask):
+        pixels = np.asarray(rgb)[np.asarray(mask, dtype=bool)]
+    else:
+        crop = central_crop(rgb, box)
+
+        if crop.width < 1 or crop.height < 1:
+            return {}
+
+        pixels = np.asarray(crop).reshape(-1, 3)
+
+    pixels = _sample(pixels)
+
+    if len(pixels) == 0:
         return {}
-
-    scale = min(1.0, (SAMPLE_PIXELS / (crop.width * crop.height)) ** 0.5)
-
-    if scale < 1.0:
-        crop = crop.resize((
-            max(1, int(crop.width * scale)),
-            max(1, int(crop.height * scale))
-        ))
-
-    pixels = np.asarray(crop).reshape(-1, 3)
 
     counts = {name: 0 for name in COLOR_NAMES}
 
