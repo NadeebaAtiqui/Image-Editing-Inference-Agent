@@ -1,0 +1,29 @@
+# Image Editing Inference Agent - Python dependencies
+#
+# Install into the project's virtual environment:
+#   python -m pip install -r requirements.txt
+#
+# Tested with Python 3.11 on Windows (CPU only).
+#
+# torch: on Windows, the PyPI package is the CPU build. For an NVIDIA GPU,
+# install torch first from https://pytorch.org/get-started/locally/ and
+# then run the command above.
+
+# Dataset access (Visual Genome development and evaluation)
+requests
+ijson
+
+# Visualization
+matplotlib
+
+# Images and numerics
+numpy
+pillow
+
+# Models: Grounding DINO (detection) and SAM / SlimSAM (segmentation)
+torch==2.15.0
+transformers==5.26.0
+
+# Instruction parsing
+spacy==3.8.18
+en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
